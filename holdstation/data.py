@@ -1,4 +1,4 @@
-"""Load the saved series onto the simulator's 10-minute grid."""
+"""Load the saved series onto the simulator's control-step grid."""
 from pathlib import Path
 
 import numpy as np

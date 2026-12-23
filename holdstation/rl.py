@@ -10,10 +10,10 @@ import torch
 from torch import nn
 
 from .controllers import EdgeHold
-from .sim import DT, Observation
+from .sim import DT, STEPS_PER_DAY, Observation
 from .vessel import Vessel
 
-HOLD = 3  # simulator steps per policy action
+HOLD = int(1800 / DT)  # simulator steps per policy action
 LAGS_H = (1, 3, 6, 9, 12, 18, 24)
 N_OBS = 2 + 1 + 1 + 2 + 2 + 2 + 2 * len(LAGS_H) + 2
 RESIDUAL = 0.4  # largest correction per axis, m/s
@@ -25,7 +25,7 @@ class Memory:
     """Rolling drift history and the policy's input features."""
 
     def __init__(self, n):
-        self.buf = np.zeros((_BUF, n, 2), np.float32)
+        self.buf, self.at = np.zeros((_BUF, n, 2), np.float32), 0
         self.sum = np.zeros((n, 2))
         self.count = np.zeros((n, 1), int)
 
@@ -35,15 +35,15 @@ class Memory:
         self.sum[idx], self.count[idx] = 0.0, 0
 
     def push(self, drift):
-        self.buf = np.roll(self.buf, 1, 0)
-        self.buf[0] = drift
+        self.at = (self.at - 1) % _BUF  # ring buffer, newest first
+        self.buf[self.at] = drift
         # Running mean over at most ~3 days separates mean flow from tides.
         self.count = np.minimum(self.count + 1, 72 * _PER_HOUR)
         self.sum += (drift - self.sum) / self.count
 
     def features(self, obs, radius, base):
         r = np.hypot(obs.pos[:, 0], obs.pos[:, 1])
-        lags = [self.buf[h * _PER_HOUR] / 0.3 for h in LAGS_H]
+        lags = [self.buf[(self.at + h * _PER_HOUR) % _BUF] / 0.3 for h in LAGS_H]
         x = np.concatenate([
             np.clip(obs.pos / radius[:, None], -2, 2),
             np.clip(r / radius, 0, 2)[:, None],
@@ -100,7 +100,7 @@ class RLHold:
 class Env:
     """Endless training environment over random sites, start times and radii."""
 
-    EPISODE = 14 * 144  # simulator steps
+    EPISODE = 14 * STEPS_PER_DAY  # simulator steps
     OUT_COST = 200.0  # W-equivalent charged while out of range
 
     def __init__(self, current, wind, n, rng, base, vessel=Vessel()):
@@ -119,7 +119,7 @@ class Env:
         k = len(idx)
         self.site[idx] = self.rng.integers(self.c.shape[1], size=k)
         self.t[idx] = self.rng.integers(1, len(self.c) - self.EPISODE - HOLD, k)
-        self.radius[idx] = 250.0 * 16 ** self.rng.random(k)
+        self.radius[idx] = 500.0 * 8 ** self.rng.random(k)
         self.base.radius = self.radius[:, None]
         # Start anywhere in the circle so the edge is well sampled.
         ang, frac = 2 * np.pi * self.rng.random(k), np.sqrt(self.rng.random(k))

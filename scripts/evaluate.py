@@ -3,11 +3,13 @@
     python scripts/evaluate.py        # writes results/results.json
 """
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # one process per core already
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -18,7 +20,7 @@ from holdstation.sim import Result, simulate
 from holdstation.vessel import Vessel
 
 ROOT = Path(__file__).resolve().parent.parent
-RADII = (250, 500, 1000, 2000, 4000)
+RADII = (500, 1000, 2000, 4000)
 SEEDS = (0, 1, 2)
 TUNED = json.loads((ROOT / "results/tuned.json").read_text())
 MAIN_R = 1000

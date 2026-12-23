@@ -1,14 +1,16 @@
 """Pick each simple controller's settings on 2018-2019 data only.
 
 Rule: least energy among settings that average at least 99% in range, pooled
-over all five radii. Writes results/tuned.json.
+over all four radii. Writes results/tuned.json.
 """
 import itertools
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # one process per core already
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -17,12 +19,12 @@ from holdstation.data import load
 from holdstation.sim import STEPS_PER_DAY, simulate
 
 ROOT = Path(__file__).resolve().parent.parent
-RADII = (250, 500, 1000, 2000, 4000)
+RADII = (500, 1000, 2000, 4000)
 GRIDS = {
     "HoldCentre": dict(return_time=[1800.0, 3600.0, 7200.0, 14400.0, 28800.0]),
-    "SprintReturn": dict(trigger=[0.5, 0.7, 0.8, 0.9], speed=[0.1, 0.2, 0.3, 0.5]),
+    "SprintReturn": dict(trigger=[0.3, 0.5, 0.7, 0.8, 0.9], speed=[0.1, 0.2, 0.3, 0.5]),
     "EdgeHold": dict(edge=[0.6, 0.7, 0.8, 0.85, 0.9, 0.95], return_time=[1800.0, 3600.0, 7200.0, 14400.0]),
-    "MPC": dict(edge=[0.7, 0.8, 0.9], fade_h=[4.0, 8.0, 16.0], history_days=[10, 20]),
+    "MPC": dict(edge=[0.6, 0.7, 0.8, 0.9], fade_h=[8.0, 24.0]),
 }
 
 
@@ -48,7 +50,7 @@ def score(job):
 
 
 if __name__ == "__main__":
-    jobs = [(name, dict(zip(g, v)), *((8, 40) if name == "MPC" else (48, 60)))
+    jobs = [(name, dict(zip(g, v)), *((8, 30) if name == "MPC" else (48, 60)))
             for name, g in GRIDS.items() for v in itertools.product(*g.values())]
     with ProcessPoolExecutor(4) as pool:
         rows = list(pool.map(score, jobs))

@@ -133,5 +133,5 @@ class MPC:
         r = _norm(obs.pos)
         out = obs.pos / np.maximum(r, 1e-9)
         v_out = ((obs.drift + self.w_plan) * out).sum(-1, keepdims=True)
-        allowed = (0.97 * self.radius[:, None] - r) / 1800.0
+        allowed = (0.9 * self.radius[:, None] - r) / 1800.0
         return self.w_plan + np.minimum(allowed - v_out, 0.0) * out

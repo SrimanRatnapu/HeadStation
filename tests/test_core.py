@@ -10,7 +10,7 @@ V = Vessel()
 
 
 def tide(days, mean=(0.1, 0.0), amp=0.2, n=1):
-    t = np.arange(days * STEPS_PER_DAY) * DT
+    t = np.arange(int(days * STEPS_PER_DAY)) * DT
     c = np.stack([mean[0] + amp * np.cos(2 * np.pi * t / 44714),
                   mean[1] + amp * np.sin(2 * np.pi * t / 44714)], -1)
     return np.repeat(c[:, None], n, 1), np.zeros((len(t), n, 2))
@@ -35,8 +35,8 @@ def test_holding_against_wind_takes_the_wind_force():
 
 
 def test_drift_moves_with_current_and_leeway():
-    current = np.full((6, 1, 2), 0.1)
-    wind = np.zeros((6, 1, 2)); wind[..., 0] = 10.0
+    current = np.full((12, 1, 2), 0.1)
+    wind = np.zeros((12, 1, 2)); wind[..., 0] = 10.0
     r = simulate(Drift(), current, wind, 1000.0)
     assert r.pos[-1, 0] == pytest.approx([(0.1 + 0.3) * 3600, 0.1 * 3600])
 
@@ -80,10 +80,10 @@ def test_wide_circle_rides_a_pure_tide_for_free():
 def test_controllers_do_not_see_the_future():
     # Changing currents after step k must not change any action up to step k.
     a, wind = tide(5)
-    b = a.copy(); b[400:] += 0.5
+    b = a.copy(); b[800:] += 0.5
     for ctrl in (HoldCentre(), SprintReturn(), EdgeHold(), MPC()):
         ra, rb = simulate(ctrl, a, wind, 800.0), simulate(ctrl, b, wind, 800.0)
-        np.testing.assert_allclose(ra.pos[:401], rb.pos[:401])
+        np.testing.assert_allclose(ra.pos[:801], rb.pos[:801])
 
 
 def test_rl_memory_and_env_run():
@@ -109,6 +109,6 @@ def test_rl_agent_does_not_see_the_future():
     agent = Agent()
     torch.nn.init.normal_(agent.pi[-1].weight, std=0.1)
     a, wind = tide(5)
-    b = a.copy(); b[400:] += 0.5
+    b = a.copy(); b[800:] += 0.5
     ra, rb = (simulate(RLHold(agent), c, wind, 800.0) for c in (a, b))
-    np.testing.assert_allclose(ra.pos[:401], rb.pos[:401])
+    np.testing.assert_allclose(ra.pos[:801], rb.pos[:801])

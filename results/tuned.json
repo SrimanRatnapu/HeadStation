@@ -1,0 +1,37 @@
+{
+  "HoldCentre": {
+    "params": {
+      "return_time": 1800.0
+    },
+    "train_wh_per_day": 142.6,
+    "train_in_range": 1.0,
+    "met_target": true
+  },
+  "SprintReturn": {
+    "params": {
+      "trigger": 0.8,
+      "speed": 0.1
+    },
+    "train_wh_per_day": 208.3,
+    "train_in_range": 0.9957,
+    "met_target": true
+  },
+  "EdgeHold": {
+    "params": {
+      "edge": 0.95,
+      "return_time": 1800.0
+    },
+    "train_wh_per_day": 140.4,
+    "train_in_range": 1.0,
+    "met_target": true
+  },
+  "MPC": {
+    "params": {
+      "edge": 0.9,
+      "fade_h": 24.0
+    },
+    "train_wh_per_day": 141.7,
+    "train_in_range": 1.0,
+    "met_target": true
+  }
+}

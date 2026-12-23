@@ -5,10 +5,12 @@
 Writes results/rl_seed{0,1,2}.pt and results/rl_training.json.
 """
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # one process per core already
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import torch
 

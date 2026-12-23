@@ -10,7 +10,7 @@ import numpy as np
 
 from .vessel import Vessel
 
-DT = 600.0  # control step, s
+DT = 300.0  # control step, s
 STEPS_PER_DAY = int(86400 / DT)
 
 

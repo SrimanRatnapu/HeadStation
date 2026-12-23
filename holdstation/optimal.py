@@ -1,8 +1,8 @@
 """Cheapest possible track, found by Newton's method on the whole trajectory.
 
 The unknowns are the positions x_1..x_N. Each step's energy depends only on
-x_{t+1} - x_t, so the Hessian is block tridiagonal and a full year at 10-minute
-steps solves in seconds.
+x_{t+1} - x_t, so the Hessian is block tridiagonal and a full year at 5-minute
+steps solves in a minute or two.
 
 `hindsight` knows the future and must stay in range at every step. No real
 controller that stays in range can use less energy, so it marks how much any
