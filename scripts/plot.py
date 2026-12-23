@@ -32,11 +32,11 @@ plt.rcParams.update({
 })
 
 
-def main_rows(results):
-    """Mean over sites at the main radius: {controller: (Wh/day, in range, seeds)}."""
+def main_rows(results, site=0):
+    """One site at the main radius: {controller: (Wh/day, in range, per seed)}."""
     out = {}
     for key in LABELS:
-        rows = [r for r in results["rows"] if r["tag"] == "main" and r["radius"] == MAIN_R
+        rows = [r for r in results["rows"] if r["tag"] == "main" and r["radius"] == MAIN_R and r["point"] == site
                 and r["controller"].startswith(key)]
         by = {}
         for r in rows:
@@ -61,7 +61,7 @@ def headline(results):
     ax.set_yticks(range(len(order)), [LABELS[k] for k in order[::-1]])
     ax.tick_params(axis="y", length=0)
     ax.set_xlim(0, max(r[0] for r in rows.values()) * 1.45)
-    ax.set_xlabel(f"Propulsion energy, Wh per day (mean of 4 sites, 2026, {MAIN_R / 1000:g} km watch circle)")
+    ax.set_xlabel(f"Propulsion energy, Wh per day at Station ALOHA, 2026, {MAIN_R / 1000:g} km watch circle")
     ax.grid(axis="x", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     fig.savefig(ROOT / "results/energy_by_controller.png")

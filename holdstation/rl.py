@@ -16,6 +16,7 @@ from .vessel import Vessel
 HOLD = int(1800 / DT)  # simulator steps per policy action
 LAGS_H = (1, 3, 6, 9, 12, 18, 24)
 N_OBS = 2 + 1 + 1 + 2 + 2 + 2 + 2 * len(LAGS_H) + 2
+CURRENT_SCALE = (0.7, 2.0)  # training currents are multiplied by a random factor
 RESIDUAL = 0.4  # largest correction per axis, m/s
 _PER_HOUR = int(3600 / DT)
 _BUF = max(LAGS_H) * _PER_HOUR + 1
@@ -64,7 +65,7 @@ class Agent(nn.Module):
         self.pi, self.v = mlp(2), mlp(1)
         nn.init.zeros_(self.pi[-1].weight)
         nn.init.zeros_(self.pi[-1].bias)
-        self.log_std = nn.Parameter(torch.full((2,), -1.5))
+        self.log_std = nn.Parameter(torch.full((2,), -3.0))
 
     def dist(self, x):
         return torch.distributions.Normal(self.pi(x), self.log_std.exp())
@@ -167,7 +168,7 @@ def train(current, wind, base, seed=0, iters=300, n=768, horizon=48, gamma=0.995
           lam=0.95, log=print):
     torch.manual_seed(seed)
     torch.set_num_threads(1)
-    env = Env(current, wind, n, np.random.default_rng(seed), base, scale=(0.7, 2.0))
+    env = Env(current, wind, n, np.random.default_rng(seed), base, scale=CURRENT_SCALE)
     agent = Agent()
     opt = torch.optim.Adam(agent.parameters(), lr=3e-4)
     history = []

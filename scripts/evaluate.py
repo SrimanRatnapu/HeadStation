@@ -1,4 +1,6 @@
-"""Run every controller on 2026 data. Nothing here was used for tuning.
+"""Run every controller on the 2026 and 2020 test data.
+
+Tuning and training used 2018-2019 only.
 
     python scripts/evaluate.py        # writes results/results.json
 """
@@ -16,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from holdstation import controllers as C
 from holdstation.data import load
 from holdstation.optimal import hindsight
-from holdstation.sim import Result, simulate
+from holdstation.sim import DT, Result, simulate
 from holdstation.vessel import Vessel
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,7 +53,10 @@ def job(args):
     if name == "Hindsight":
         pos, power, gap = hindsight(cur[:, 0], wind[:, 0], radius, vessel)
         r = Result(pos[:, None], power[:, None], np.array([float(radius)]))
-        extra = dict(barrier_gap_wh=gap * 24)
+        w = np.diff(pos, axis=0) / DT - cur[:, 0] - vessel.leeway * wind[:, 0]
+        # The benchmark ignores the speed limit; record how often that matters.
+        extra = dict(barrier_gap_wh=gap * 24,
+                     over_speed=float((np.hypot(*w.T) > vessel.max_speed).mean()))
     else:
         r, extra = simulate(make(name), cur, wind, radius, vessel), {}
     return dict(tag=tag, dataset=dataset, point=point, radius=radius, controller=name,
@@ -63,6 +68,7 @@ if __name__ == "__main__":
     names += [f"RL{s}" for s in SEEDS]
     v = Vessel()
     jobs = [("main", "sites_2026", p, r, n, v) for p in range(4) for r in RADII for n in names]
+    jobs += [("2020", "sites_2020", p, MAIN_R, n, v) for p in range(4) for n in names]
     # How much the answer moves if the hull guesses are wrong. Controllers keep
     # their settings, except that MPC plans with the true hull.
     for label, change in {
