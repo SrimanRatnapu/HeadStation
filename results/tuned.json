@@ -3,26 +3,26 @@
     "params": {
       "return_time": 1800.0
     },
-    "train_wh_per_day": 142.6,
-    "train_in_range": 1.0,
+    "train_wh_per_day": 426.0,
+    "train_in_range_worst_radius": 0.9928,
     "met_target": true
   },
   "SprintReturn": {
     "params": {
-      "trigger": 0.8,
-      "speed": 0.1
+      "trigger": 0.5,
+      "speed": 0.2
     },
-    "train_wh_per_day": 208.3,
-    "train_in_range": 0.9957,
-    "met_target": true
+    "train_wh_per_day": 700.2,
+    "train_in_range_worst_radius": 0.9887,
+    "met_target": false
   },
   "EdgeHold": {
     "params": {
-      "edge": 0.95,
+      "edge": 0.9,
       "return_time": 1800.0
     },
-    "train_wh_per_day": 140.4,
-    "train_in_range": 1.0,
+    "train_wh_per_day": 420.3,
+    "train_in_range_worst_radius": 0.9921,
     "met_target": true
   },
   "MPC": {
@@ -30,8 +30,8 @@
       "edge": 0.9,
       "fade_h": 24.0
     },
-    "train_wh_per_day": 141.7,
-    "train_in_range": 1.0,
+    "train_wh_per_day": 399.2,
+    "train_in_range_worst_radius": 0.9922,
     "met_target": true
   }
 }
