@@ -32,6 +32,7 @@ class Vessel:
     disk_area: float = 0.10  # total propeller disk area, m^2
     efficiency: float = 0.55  # battery to ideal-disk power
     max_speed: float = 1.5  # limit on |w|, m/s
+    thrust_floor: float = 1e-3  # N, keeps the gradient finite at zero thrust
 
     def power(self, w, wind):
         """Electrical propulsion power in W. w and wind are (..., 2) in m/s."""
@@ -40,8 +41,7 @@ class Vessel:
         r = drift + w
         k = 0.5 * RHO * self.drag_area
         thrust = k * (_norm(r) * r - _norm(drift) * drift)
-        # The 1e-3 N floor keeps the gradient finite at zero thrust.
-        t = np.sqrt((thrust**2).sum(-1) + 1e-6)
+        t = np.sqrt((thrust**2).sum(-1) + self.thrust_floor**2)
         inflow = np.maximum((r * thrust).sum(-1) / t, 0.0)
         induced = inflow / 2 + np.sqrt(inflow**2 / 4 + t / (2 * RHO * self.disk_area))
         return t * induced / self.efficiency

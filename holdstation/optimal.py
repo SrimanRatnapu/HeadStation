@@ -9,6 +9,8 @@ roughly how much any smarter controller, RL included, could still save. It is a
 benchmark, not a proven bound: power is convex in still air but slightly
 non-convex when the propeller only has to resist wind.
 """
+from dataclasses import replace
+
 import numpy as np
 from scipy.linalg import solveh_banded
 
@@ -32,16 +34,20 @@ def _power_derivs(vessel, w, wind):
     return f0, grad, np.einsum("tij,tj,tkj->tik", vecs, vals, vecs)
 
 
-def _barrier(x, radius, mu):
-    """Log barrier keeping |x| < radius."""
-    s = radius**2 - (x**2).sum(-1)
-    if np.any(s <= 0):
-        return np.inf, None, None
-    grad = 2 * mu * x / s[:, None]
-    hess = (2 * mu / s)[:, None, None] * np.eye(2) + (
-        4 * mu / s**2
-    )[:, None, None] * x[:, :, None] * x[:, None, :]
-    return -mu * np.log(s / radius**2).sum(), grad, hess
+def _solve(g, h, kg, kh):
+    """Newton step for per-step power terms (g, h) plus per-position terms (kg, kh)."""
+    n = len(g)
+    grad = g + kg
+    grad[:-1] -= g[1:]
+    diag = h + kh
+    diag[:-1] += h[1:]
+    off = -h[1:]  # couples x_t (rows) with x_{t+1} (columns)
+    band = np.zeros((4, 2 * n))  # upper banded storage, bandwidth 3
+    band[3, 0::2], band[3, 1::2] = diag[:, 0, 0], diag[:, 1, 1]
+    band[2, 1::2], band[2, 2::2] = diag[:, 0, 1], off[:, 1, 0]
+    band[1, 2::2], band[1, 3::2] = off[:, 0, 0], off[:, 1, 1]
+    band[0, 3::2] = off[:, 0, 1]
+    return -solveh_banded(band, grad.ravel()).reshape(n, 2), grad
 
 
 def _hinge(x, radius, weight):
@@ -63,25 +69,13 @@ def _newton(x0, x, drift, wind, vessel, dt, keep_in, iters, tol):
         w = np.diff(np.vstack([x0, x]), axis=0) / dt - drift
         return vessel.power(w, wind).sum() + keep_in(x)[0]
 
-    n = len(x)
     f = cost(x)
     for _ in range(iters):
         w = np.diff(np.vstack([x0, x]), axis=0) / dt - drift
         _, g, h = _power_derivs(vessel, w, wind)
         g, h = g / dt, h / dt**2
         _, kg, kh = keep_in(x)
-        grad = g + kg
-        grad[:-1] -= g[1:]
-        diag = h + kh
-        diag[:-1] += h[1:]
-        band = np.zeros((4, 2 * n))  # upper banded storage, bandwidth 3
-        band[3, 0::2], band[3, 1::2] = diag[:, 0, 0], diag[:, 1, 1]
-        band[2, 1::2] = diag[:, 0, 1]
-        off = -h[1:]  # couples x_t (rows) with x_{t+1} (columns)
-        band[1, 2::2], band[1, 3::2] = off[:, 0, 0], off[:, 1, 1]
-        band[0, 3::2] = off[:, 0, 1]
-        band[2, 2::2] = off[:, 1, 0]
-        step = -solveh_banded(band, grad.ravel()).reshape(n, 2)
+        step, grad = _solve(g, h, kg, kh)
         slope = (grad * step).sum()
         if -slope / 2 < tol * max(abs(f), 1.0):  # Newton decrement
             break
@@ -97,22 +91,46 @@ def _newton(x0, x, drift, wind, vessel, dt, keep_in, iters, tol):
     return x
 
 
-def hindsight(current, wind, radius, vessel, dt=DT):
+def hindsight(current, wind, radius, vessel, dt=DT, iters=300, tol=1e-4):
     """Near-least-energy track that never leaves the circle, knowing the future.
 
-    current and wind are (steps, 2). Returns positions (steps + 1, 2), power
-    (steps,) in W, and the most the barrier can be adding to the mean power.
+    Primal-dual interior-point method on |x_t|^2 <= R^2. current and wind are
+    (steps, 2). Returns positions (steps + 1, 2), power (steps,) in W, and the
+    relative change in energy over the last 10 iterations as a convergence check.
     """
     drift = current + vessel.leeway * wind
-    x0, x = np.zeros(2), np.zeros_like(drift)
-    mu = 10.0
-    while mu > 2e-3:
-        mu *= 0.2
-        x = _newton(x0, x, drift, wind, vessel, dt,
-                    lambda x: _barrier(x, radius, mu), 150, 1e-6)
-    pos = np.vstack([x0, x])
-    w = np.diff(pos, axis=0) / dt - drift
-    return pos, vessel.power(w, wind), mu
+    # Power goes as thrust^1.5, and Newton cycles on that near zero thrust.
+    # A 0.1 N floor cures it and shifts power by under 0.01 W.
+    smooth = replace(vessel, thrust_floor=0.1)
+    n = len(drift)
+    velocity = lambda x: np.diff(np.vstack([np.zeros(2), x]), axis=0) / dt - drift
+    slack = lambda x: 1.0 - (x**2).sum(-1) / radius**2
+    x, lam = np.zeros_like(drift), np.ones(n)
+    energy = []
+    for _ in range(iters):
+        s = slack(x)
+        mu = 0.1 * (lam * s).mean()
+        _, g, h = _power_derivs(smooth, velocity(x), wind)
+        c = 2 * x / radius**2  # minus the gradient of the slack
+        kh = (2 * lam / radius**2)[:, None, None] * np.eye(2) + (
+            lam / s)[:, None, None] * c[:, :, None] * c[:, None, :]
+        step, grad = _solve(g / dt, h / dt**2, (mu / s)[:, None] * c, kh)
+        dlam = mu / s - lam + lam / s * (c * step).sum(-1)
+        merit = lambda x: smooth.power(velocity(x), wind).sum() - mu * np.log(slack(x)).sum()
+        f, slope, size = merit(x), (grad * step).sum(), 1.0
+        while size > 1e-8 and slack(x + size * step).min() <= 0.01 * s.min():
+            size *= 0.7
+        while size > 1e-8 and merit(x + size * step) > f + 1e-4 * size * slope:
+            size *= 0.5
+        x = x + size * step
+        shrink = np.where(dlam < 0, -0.99 * lam / np.minimum(dlam, -1e-300), 1.0).min()
+        lam = lam + min(1.0, shrink) * dlam
+        energy.append(vessel.power(velocity(x), wind).mean())
+        change = abs(energy[-1] - energy[max(-11, -len(energy))]) / energy[-1]
+        if len(energy) > 20 and change < tol and mu * n < 1e-3 * n * energy[-1]:
+            break
+    pos = np.vstack([np.zeros(2), x])
+    return pos, vessel.power(velocity(x), wind), change
 
 
 def plan(x0, drift, wind, radius, vessel, dt, weight=1e-3, guess=None, iters=15):

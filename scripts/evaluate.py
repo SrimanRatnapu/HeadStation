@@ -55,7 +55,7 @@ def job(args):
         r = Result(pos[:, None], power[:, None], np.array([float(radius)]))
         w = np.diff(pos, axis=0) / DT - cur[:, 0] - vessel.leeway * wind[:, 0]
         # The benchmark ignores the speed limit; record how often that matters.
-        extra = dict(barrier_gap_wh=gap * 24,
+        extra = dict(last_change=float(gap),
                      over_speed=float((np.hypot(*w.T) > vessel.max_speed).mean()))
     else:
         r, extra = simulate(make(name), cur, wind, radius, vessel), {}
@@ -81,7 +81,12 @@ if __name__ == "__main__":
     jobs += [(t, t, p, MAIN_R, n, v) for t, p in (("radar_2026", 0), ("model_at_radar", 0))
              for n in names]
     jobs.sort(key=lambda j: j[4] not in ("MPC", "Hindsight"))  # slow ones first
-    with ProcessPoolExecutor(4) as pool:
-        rows = list(pool.map(job, jobs))
     sites = np.load(ROOT / "data/sites_2026.npz")["names"].tolist()
-    (ROOT / "results/results.json").write_text(json.dumps(dict(sites=sites, rows=rows), indent=1))
+    rows = []
+    with ProcessPoolExecutor(4) as pool:
+        for row in pool.map(job, jobs):
+            rows.append(row)
+            print(len(rows), "/", len(jobs), row["tag"], row["point"], row["radius"], row["controller"],
+                  f"{row['wh_per_day']:.1f} Wh/day {row['in_range']:.2%}", flush=True)
+            # Save as we go so an interrupted run keeps its results.
+            (ROOT / "results/results.json").write_text(json.dumps(dict(sites=sites, rows=rows), indent=1))
