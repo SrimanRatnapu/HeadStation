@@ -4,3 +4,4 @@ __pycache__/
 *.egg-info/
 data/raw/
 data/map_2026.npz
+results/*.log
