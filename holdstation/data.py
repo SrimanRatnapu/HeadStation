@@ -20,8 +20,9 @@ def _resample(t, x, grid, cubic):
     return out
 
 
-def load(name, points=None, cubic=True):
+def load(name, points=None):
     """Return (current, wind, meta) with arrays of shape (steps, points, 2)."""
+    cubic = not name.startswith("radar")  # a spline would overshoot in radar gaps
     f = np.load(DATA / f"{name}.npz")
     pts = slice(None) if points is None else points
     end = min(f["tc"][-1], f["tw"][-1])

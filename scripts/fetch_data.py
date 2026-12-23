@@ -25,10 +25,12 @@ SITES = {
     "ALOHA": (22.75, -158.00),  # open ocean; the real ALOHA cabled observatory
     "Kona lee": (19.50, -156.60),  # eddies in the wind shadow of Hawaii island
     "Alenuihaha": (20.35, -156.10),  # channel between Maui and Hawaii, the hard case
-    "South Oahu": (20.90, -158.20),  # inside HF radar coverage
+    "South Oahu": (20.90, -158.20),  # south of Pearl Harbor, exposed to the trades
 }
 TEST = ("2026-01-01T00:00:00Z", "2026-12-20T00:00:00Z")
 TRAIN = ("2018-01-01T00:00:00Z", "2019-12-31T00:00:00Z")
+# An offshore cell with about 90% radar coverage. Picked for coverage alone.
+RADAR_AT = (21.10, -158.12)
 RADAR = ("2026-09-23T00:00:00Z", "2026-12-20T00:00:00Z")
 
 
@@ -62,9 +64,9 @@ def months(span):
     """Split a time span into calendar months to keep requests small."""
     a, b = (np.datetime64(s.rstrip("Z")) for s in span)
     edges = [a]
-    m = a.astype("M8[M]") + 1
+    m = a.astype("M8[M]") + np.timedelta64(1, "M")
     while m < b:
-        edges.append(m.astype("M8[s]")); m += 1
+        edges.append(m.astype("M8[s]")); m += np.timedelta64(1, "M")
     edges.append(b)
     for lo, hi in zip(edges[:-1], edges[1:]):
         yield f"{lo.astype('M8[s]')}Z", f"{(hi - np.timedelta64(1, 's')).astype('M8[s]')}Z"
@@ -123,21 +125,13 @@ def fetch_grid(name, dataset, span, stride):
 
 
 def fetch_radar():
-    """Measured hourly surface currents at the site radar covers."""
-    lat, lon = SITES["South Oahu"]
-    t, u, v, la, lo = series("hfradar_ushi_6km", ("u", "v"), RADAR, f"[({lat})][({lon})]")
-    s = np.load(DATA / "sites_2026.npz")
-    off = (np.datetime64(RADAR[0][:-1]) - np.datetime64(TEST[0][:-1])) / np.timedelta64(1, "h")
-    on = s["tw"] >= off
-    i = list(SITES).index("South Oahu")
-    base = np.datetime64(TEST[0][:-1]).astype("M8[s]").astype(float)
-    save("radar_2026", RADAR[0], t, u, v, s["tw"][on] * 3600.0 + base,
-         s["uw"][on][:, [i]], s["vw"][on][:, [i]], lat=la, lon=lo)
-    # The model at the same place and dates, for a like-for-like comparison.
-    oc = s["tc"] >= off
-    save("model_at_radar", RADAR[0], s["tc"][oc] * 3600.0 + base, s["uc"][oc][:, [i]],
-         s["vc"][oc][:, [i]], s["tw"][on] * 3600.0 + base, s["uw"][on][:, [i]],
-         s["vw"][on][:, [i]], lat=s["lat"][[i]], lon=s["lon"][[i]])
+    """Measured surface currents, and the model at the same place and dates."""
+    at = "[({})][({})]".format(*RADAR_AT)
+    tw, uw, vw, _, _ = series("wrf_hi", ("Uwind", "Vwind"), RADAR, at)
+    t, u, v, lat, lon = series("hfradar_ushi_6km", ("u", "v"), RADAR, at)
+    save("radar_2026", RADAR[0], t, u, v, tw, uw, vw, lat=lat, lon=lon)
+    t, u, v, lat, lon = series("roms_hiig", ("u", "v"), RADAR, at, depth=True)
+    save("model_at_radar", RADAR[0], t, u, v, tw, uw, vw, lat=lat, lon=lon)
 
 
 if __name__ == "__main__":
