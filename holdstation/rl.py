@@ -32,7 +32,7 @@ class Memory:
     def reset(self, idx, drift):
         """Fill history with the first measured drift, so nothing is invented."""
         self.buf[:, idx] = drift[idx]
-        self.sum[idx], self.count[idx] = 0.0, 0
+        self.sum[idx], self.count[idx] = drift[idx], 1
 
     def push(self, drift):
         self.at = (self.at - 1) % _BUF  # ring buffer, newest first
@@ -88,7 +88,8 @@ class RLHold:
     def act(self, obs):
         if obs.step == 0:
             self.memory.reset(slice(None), obs.drift)
-        self.memory.push(obs.drift)
+        else:
+            self.memory.push(obs.drift)
         base = self.base.act(obs)
         if obs.step % HOLD == 0:
             x = self.memory.features(obs, self.radius, base)
@@ -103,22 +104,24 @@ class Env:
     EPISODE = 14 * STEPS_PER_DAY  # simulator steps
     OUT_COST = 200.0  # W-equivalent charged while out of range
 
-    def __init__(self, current, wind, n, rng, base, vessel=Vessel()):
+    def __init__(self, current, wind, n, rng, base, vessel=Vessel(), scale=(1.0, 1.0)):
         self.c, self.w, self.n, self.rng = current, wind, n, rng
         self.vessel, self.base = vessel, base
-        self.radius = np.ones(n)
+        self.radius, self.gain, self.scale = np.ones(n), np.ones((n, 1)), scale
         self.base.reset(n, self.radius, vessel)
         self.pos = np.zeros((n, 2))
         self.site, self.t, self.left = (np.zeros(n, int) for _ in range(3))
         self.memory = Memory(n)
         self._restart(np.arange(n))
         self.left = rng.integers(HOLD, self.EPISODE, n)
-        self._observe()
+        self._observe(push=False)
 
     def _restart(self, idx):
         k = len(idx)
         self.site[idx] = self.rng.integers(self.c.shape[1], size=k)
         self.t[idx] = self.rng.integers(1, len(self.c) - self.EPISODE - HOLD, k)
+        # Scaling the currents teaches the agent stronger and weaker years.
+        self.gain[idx] = self.rng.uniform(*self.scale, (k, 1))
         self.radius[idx] = 500.0 * 8 ** self.rng.random(k)
         self.base.radius = self.radius[:, None]
         # Start anywhere in the circle so the edge is well sampled.
@@ -128,12 +131,14 @@ class Env:
         self.memory.reset(idx, self._drift(self.t - 1))
 
     def _drift(self, t):
-        return self.c[t, self.site] + self.vessel.leeway * self.w[t, self.site]
+        return self.gain * self.c[t, self.site] + self.vessel.leeway * self.w[t, self.site]
 
-    def _observe(self):
+    def _observe(self, push=True):
+        """Refresh the observation. Pass push=False if no time has passed."""
         t = self.t - 1
         self.obs = Observation(0, self.pos, self._drift(t), self.w[t, self.site])
-        self.memory.push(self.obs.drift)
+        if push:
+            self.memory.push(self.obs.drift)
         self.base_w = self.base.act(self.obs)
         self.x = self.memory.features(self.obs, self.radius, self.base_w)
 
@@ -154,7 +159,7 @@ class Env:
         done = self.left < HOLD
         if done.any():
             self._restart(np.flatnonzero(done))
-            self._observe()
+            self._observe(push=False)
         return reward / 20.0, done, final_x
 
 
@@ -162,7 +167,7 @@ def train(current, wind, base, seed=0, iters=300, n=768, horizon=48, gamma=0.995
           lam=0.95, log=print):
     torch.manual_seed(seed)
     torch.set_num_threads(1)
-    env = Env(current, wind, n, np.random.default_rng(seed), base)
+    env = Env(current, wind, n, np.random.default_rng(seed), base, scale=(0.7, 2.0))
     agent = Agent()
     opt = torch.optim.Adam(agent.parameters(), lr=3e-4)
     history = []

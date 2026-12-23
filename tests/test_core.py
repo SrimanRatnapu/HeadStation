@@ -112,3 +112,34 @@ def test_rl_agent_does_not_see_the_future():
     b = a.copy(); b[800:] += 0.5
     ra, rb = (simulate(RLHold(agent), c, wind, 800.0) for c in (a, b))
     np.testing.assert_allclose(ra.pos[:801], rb.pos[:801])
+
+
+def test_training_env_matches_the_test_time_wrapper():
+    """Same site, start and policy must give the same track in both code paths."""
+    torch = pytest.importorskip("torch")
+    from holdstation import rl
+
+    torch.manual_seed(1)
+    agent = rl.Agent()
+    torch.nn.init.normal_(agent.pi[-1].weight, std=0.1)
+    current, wind = tide(40, n=1)
+    current += np.random.default_rng(0).normal(0, 0.02, current.shape)
+    wind[..., 0] = 5.0
+    env = rl.Env(current, wind, 4, np.random.default_rng(0), EdgeHold())
+    env._restart(np.arange(4))
+    env.pos[:] = 0.0
+    # The simulator has no sample before its first step and repeats that one.
+    # Do the same here so both paths start from identical history.
+    t0, steps, track = env.t[0], 60 * rl.HOLD, []
+    current[t0 - 1], wind[t0 - 1] = current[t0], wind[t0]
+    env.memory.reset(np.arange(4), env._drift(env.t - 1))
+    env._observe(push=False)
+    env.left[1:] = rl.HOLD * np.array([5, 9, 20])  # neighbours restart mid-run
+    c, w = current[t0 : t0 + steps], wind[t0 : t0 + steps]
+    radius = env.radius[0]
+    for _ in range(60):
+        with torch.no_grad():
+            env.step(agent.pi(env.x).numpy())
+        track.append(env.pos[0].copy())
+    r = simulate(rl.RLHold(agent), c, w, radius)
+    np.testing.assert_allclose(np.array(track), r.pos[rl.HOLD :: rl.HOLD, 0], atol=0.5)

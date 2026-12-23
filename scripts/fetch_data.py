@@ -28,6 +28,7 @@ SITES = {
     "South Oahu": (20.90, -158.20),  # south of Pearl Harbor, exposed to the trades
 }
 TEST = ("2026-01-01T00:00:00Z", "2026-12-20T00:00:00Z")
+TEST_2020 = ("2020-01-01T00:00:00Z", "2020-12-20T00:00:00Z")
 TRAIN = ("2018-01-01T00:00:00Z", "2019-12-31T00:00:00Z")
 # An offshore cell with about 90% radar coverage. Picked for coverage alone.
 RADAR_AT = (21.10, -158.12)
@@ -101,14 +102,14 @@ def save(name, start, tc, uc, vc, tw, uw, vw, **extra):
     print("saved", name, uc.shape, uw.shape, f"missing current {np.isnan(uc).mean():.2%}, wind {np.isnan(uw).mean():.2%}")
 
 
-def fetch_sites():
+def fetch_sites(name, dataset, span):
     cur, win = [], []
     for lat, lon in SITES.values():
         at = f"[({lat})][({lon})]"
-        cur.append(series("roms_hiig", ("u", "v"), TEST, at, depth=True))
-        win.append(series("wrf_hi", ("Uwind", "Vwind"), TEST, at))
+        cur.append(series(dataset, ("u", "v"), span, at, depth=True))
+        win.append(series("wrf_hi", ("Uwind", "Vwind"), span, at))
     col = lambda rows, i: np.concatenate([r[i] for r in rows], 1)
-    save("sites_2026", TEST[0], cur[0][0], col(cur, 1), col(cur, 2),
+    save(name, span[0], cur[0][0], col(cur, 1), col(cur, 2),
          win[0][0], col(win, 1), col(win, 2), names=list(SITES),
          lat=[r[3][0] for r in cur], lon=[r[4][0] for r in cur])
 
@@ -136,7 +137,9 @@ def fetch_radar():
 
 if __name__ == "__main__":
     jobs = {
-        "sites": fetch_sites,
+        "sites": lambda: fetch_sites("sites_2026", "roms_hiig", TEST),
+        # Same places in the reanalysis, to separate "which year" from "which model".
+        "sites2020": lambda: fetch_sites("sites_2020", "roms_hiig_reanalysis", TEST_2020),
         "radar": fetch_radar,
         "train": lambda: fetch_grid("train_2018_2019", "roms_hiig_reanalysis", TRAIN, 28),
         "map": lambda: fetch_grid("map_2026", "roms_hiig", TEST, 14),

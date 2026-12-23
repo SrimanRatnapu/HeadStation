@@ -1,12 +1,13 @@
-"""Cheapest possible track, found by Newton's method on the whole trajectory.
+"""Near-optimal track, found by Newton's method on the whole trajectory.
 
 The unknowns are the positions x_1..x_N. Each step's energy depends only on
 x_{t+1} - x_t, so the Hessian is block tridiagonal and a full year at 5-minute
 steps solves in a minute or two.
 
-`hindsight` knows the future and must stay in range at every step. No real
-controller that stays in range can use less energy, so it marks how much any
-smarter controller, RL included, could still save.
+`hindsight` knows the future and must stay in range at every step, so it marks
+roughly how much any smarter controller, RL included, could still save. It is a
+benchmark, not a proven bound: power is convex in still air but slightly
+non-convex when the propeller only has to resist wind.
 """
 import numpy as np
 from scipy.linalg import solveh_banded
@@ -82,6 +83,8 @@ def _newton(x0, x, drift, wind, vessel, dt, keep_in, iters, tol):
         band[2, 2::2] = off[:, 1, 0]
         step = -solveh_banded(band, grad.ravel()).reshape(n, 2)
         slope = (grad * step).sum()
+        if -slope / 2 < tol * max(abs(f), 1.0):  # Newton decrement
+            break
         size = 1.0
         while size > 1e-6:
             f_new = cost(x + size * step)
@@ -90,14 +93,12 @@ def _newton(x0, x, drift, wind, vessel, dt, keep_in, iters, tol):
             size *= 0.5
         else:
             break
-        x, improved, f = x + size * step, f - f_new, f_new
-        if improved < tol * max(abs(f), 1.0):
-            break
+        x, f = x + size * step, f_new
     return x
 
 
 def hindsight(current, wind, radius, vessel, dt=DT):
-    """Least-energy track that never leaves the circle, knowing the future.
+    """Near-least-energy track that never leaves the circle, knowing the future.
 
     current and wind are (steps, 2). Returns positions (steps + 1, 2), power
     (steps,) in W, and the most the barrier can be adding to the mean power.
@@ -108,7 +109,7 @@ def hindsight(current, wind, radius, vessel, dt=DT):
     while mu > 2e-3:
         mu *= 0.2
         x = _newton(x0, x, drift, wind, vessel, dt,
-                    lambda x: _barrier(x, radius, mu), 60, 1e-7)
+                    lambda x: _barrier(x, radius, mu), 150, 1e-6)
     pos = np.vstack([x0, x])
     w = np.diff(pos, axis=0) / dt - drift
     return pos, vessel.power(w, wind), mu

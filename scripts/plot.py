@@ -23,7 +23,7 @@ BLUE, ORANGE = "#257de0", "#f47230"
 LABELS = {
     "HoldCentre": "Hold the centre", "SprintReturn": "Drift, then sprint back",
     "EdgeHold": "Hold the edge", "MPC": "Forecast and plan (MPC)",
-    "RL": "RL agent (3 seeds)", "Hindsight": "Best possible, future known",
+    "RL": "RL agent (3 seeds)", "Hindsight": "Benchmark: knows the future",
 }
 plt.rcParams.update({
     "font.size": 11, "font.family": "DejaVu Sans", "text.color": INK, "axes.labelcolor": SOFT,
