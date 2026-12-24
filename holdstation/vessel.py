@@ -25,13 +25,13 @@ RHO = 1025.0  # sea water, kg/m^3
 
 @dataclass(frozen=True)
 class Vessel:
-    """Assumed small gateway hull. None of these are published Aphotic specs."""
+    """Assumed small gateway hull. These are guesses, not any product's specs."""
 
     drag_area: float = 0.10  # water Cd*A, m^2
     leeway: float = 0.03  # free-drift speed as a fraction of 10 m wind speed
     disk_area: float = 0.10  # total propeller disk area, m^2
-    efficiency: float = 0.55  # battery to ideal-disk power
-    max_speed: float = 1.5  # limit on |w|, m/s
+    efficiency: float = 0.55  # ideal-propeller power over battery power
+    max_speed: float = 1.5  # limit on |w|, speed relative to free drift, m/s
     thrust_floor: float = 1e-3  # N, keeps the gradient finite at zero thrust
 
     def power(self, w, wind):

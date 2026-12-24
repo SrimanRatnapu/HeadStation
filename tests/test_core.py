@@ -65,10 +65,10 @@ def test_hindsight_steady_current_has_known_answer():
     # constant speed, slowed only by spreading 1 radius of drift over the run.
     n = 20 * STEPS_PER_DAY
     c = np.tile([0.3, 0.0], (n, 1))
-    _, power, gap = hindsight(c, np.zeros_like(c), 1000.0, V)
+    _, power, settled = hindsight(c, np.zeros_like(c), 1000.0, V)
     w = 0.3 - 1000.0 / (n * DT)
     assert power.mean() == pytest.approx(V.power([-w, 0], [0, 0]), rel=0.01)
-    assert gap < 0.01
+    assert settled
 
 
 def test_wide_circle_rides_a_pure_tide_for_free():
@@ -143,3 +143,16 @@ def test_training_env_matches_the_test_time_wrapper():
         track.append(env.pos[0].copy())
     r = simulate(rl.RLHold(agent), c, w, radius)
     np.testing.assert_allclose(np.array(track), r.pos[rl.HOLD :: rl.HOLD, 0], atol=0.5)
+
+
+def test_hindsight_agrees_with_a_direct_solve():
+    """Starting from coarse grids must not change the answer, only the time."""
+    rng = np.random.default_rng(3)
+    t = np.arange(3 * STEPS_PER_DAY) * DT / 3600
+    tide = 0.3 * np.stack([np.cos(2 * np.pi * t / 12.42), np.sin(2 * np.pi * t / 12.42)], 1)
+    slow = np.interp(t, np.arange(0, 80, 8), rng.normal(0, 0.2, 10))[:, None]
+    current, wind = tide + slow, np.zeros((len(t), 2))
+    _, quick, a = hindsight(current, wind, 4000.0, V)
+    _, direct, b = hindsight(current, wind, 4000.0, V, coarsen=(), iters=4000, tol=1e-7)
+    assert a and b
+    assert quick.mean() == pytest.approx(direct.mean(), rel=0.005)

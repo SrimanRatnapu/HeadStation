@@ -1,10 +1,14 @@
 """Download currents and winds from the PacIOOS ERDDAP server.
 
-    python scripts/fetch_data.py            # everything, about 5 minutes
+    python scripts/fetch_data.py            # everything but radar, 30+ minutes
+    python scripts/fetch_data.py map        # one job
 
 Writes data/{sites,train,map}_*.npz. All series share these conventions:
 u/v in m/s, axes (time, point), times in hours since the file's `start`.
 Requests are cached in data/raw/, which is not committed.
+
+The radar server keeps only about the last 92 days, so the committed
+data/radar_2026.npz can no longer be downloaded. Keep it.
 """
 import hashlib
 import io
@@ -24,7 +28,7 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 SITES = {
     "ALOHA": (22.75, -158.00),  # open ocean; the real ALOHA cabled observatory
     "Kona lee": (19.50, -156.60),  # eddies in the wind shadow of Hawaii island
-    "Alenuihaha": (20.35, -156.10),  # channel between Maui and Hawaii, the hard case
+    "Alenuihaha": (20.35, -156.10),  # channel between Maui and Hawaii
     "South Oahu": (20.90, -158.20),  # south of Pearl Harbor, exposed to the trades
 }
 TEST = ("2026-01-01T00:00:00Z", "2026-12-20T00:00:00Z")
@@ -144,5 +148,5 @@ if __name__ == "__main__":
         "train": lambda: fetch_grid("train_2018_2019", "roms_hiig_reanalysis", TRAIN, 28),
         "map": lambda: fetch_grid("map_2026", "roms_hiig", TEST, 14),
     }
-    for job in sys.argv[1:] or jobs:
+    for job in sys.argv[1:] or [j for j in jobs if j != "radar"]:
         jobs[job]()

@@ -2,7 +2,7 @@
 
 A scenario is a time series of current and wind at one node. Positions are
 metres east and north of the point directly above the node. The current is
-taken as uniform across the watch circle (see README, "What this leaves out").
+taken as uniform across the watch circle (see README, "How far to trust the number").
 """
 from dataclasses import dataclass
 

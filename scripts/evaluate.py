@@ -29,6 +29,8 @@ MAIN_R = 1000
 
 
 def make(name):
+    if name == "GentleSprint":  # slower than the tuned sprint, to show how much speed matters
+        return C.SprintReturn(trigger=0.5, speed=0.05)
     if name.startswith("RL"):
         import torch
         from holdstation.rl import Agent, RLHold
@@ -51,11 +53,11 @@ def job(args):
     tag, dataset, point, radius, name, vessel = args
     cur, wind, _ = load(dataset, [point])
     if name == "Hindsight":
-        pos, power, gap = hindsight(cur[:, 0], wind[:, 0], radius, vessel)
+        pos, power, settled = hindsight(cur[:, 0], wind[:, 0], radius, vessel)
         r = Result(pos[:, None], power[:, None], np.array([float(radius)]))
         w = np.diff(pos, axis=0) / DT - cur[:, 0] - vessel.leeway * wind[:, 0]
         # The benchmark ignores the speed limit; record how often that matters.
-        extra = dict(last_change=float(gap),
+        extra = dict(settled=settled,
                      over_speed=float((np.hypot(*w.T) > vessel.max_speed).mean()))
     else:
         r, extra = simulate(make(name), cur, wind, radius, vessel), {}
@@ -69,6 +71,7 @@ if __name__ == "__main__":
     v = Vessel()
     jobs = [("main", "sites_2026", p, r, n, v) for p in range(4) for r in RADII for n in names]
     jobs += [("2020", "sites_2020", p, MAIN_R, n, v) for p in range(4) for n in names]
+    jobs += [("gentle sprint", "sites_2026", p, MAIN_R, "GentleSprint", v) for p in range(4)]
     # How much the answer moves if the hull guesses are wrong. Controllers keep
     # their settings, except that MPC plans with the true hull.
     for label, change in {
