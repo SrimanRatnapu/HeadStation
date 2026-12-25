@@ -134,3 +134,7 @@ The site, training and radar data are already in `data/`. Only the map needs an 
 Downloaded from the [PacIOOS ERDDAP server](https://pae-paha.pacioos.hawaii.edu/erddap/): `roms_hiig` (2026 currents), `roms_hiig_reanalysis` (2018 to 2020 currents), `wrf_hi` (hourly wind) and `hfradar_ushi_6km` (radar currents). Both test years run from January 1 to December 20.
 
 Data provided by PacIOOS, part of the U.S. Integrated Ocean Observing System (IOOS). Radar currents come from the NOAA IOOS Surface Currents Program. The files in `data/` are subsets I extracted. The data may be used and redistributed for free, are not intended for legal use, and carry no warranty. The providers do not endorse this project.
+
+## License
+
+The code is under the [MIT License](LICENSE). The files in `data/` keep their providers' terms, described above.
